@@ -4,13 +4,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.database import get_db
 from app.models.models import Transport, Customer
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
-
-from app.core.database import get_db
-from app.models.models import Transport, Customer
 from app.schemas.transport import TransportCreate, TransportRead
+
 
 router = APIRouter(prefix="/transports", tags=["Transports"])
 
@@ -20,8 +15,17 @@ def create_transport(
     data: TransportCreate,
     db: Session = Depends(get_db),
 ):
+    reference = data.reference.strip()
+
+    if not reference:
+        raise HTTPException(
+            status_code=400,
+            detail="Transport reference is required",
+        )
+
     existing = db.query(Transport).filter(
-        Transport.reference == data.reference
+        Transport.reference == reference,
+        Transport.import_batch_id.is_(None),
     ).first()
 
     if existing:
@@ -30,29 +34,39 @@ def create_transport(
             detail="Transport reference already exists",
         )
 
-    customer = db.query(Customer).filter(
-        Customer.id == data.customer_id
-    ).first()
+    customer = None
 
-    if customer is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Customer not found",
-        )
+    if data.customer_id is not None:
+        customer = db.query(Customer).filter(
+            Customer.id == data.customer_id
+        ).first()
 
-    if not customer.is_active:
-        raise HTTPException(
-            status_code=400,
-            detail="Cannot create a transport for an inactive customer",
-        )
+        if customer is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Customer not found",
+            )
+
+        if not customer.is_active:
+            raise HTTPException(
+                status_code=400,
+                detail="Customer is inactive",
+            )
 
     transport = Transport(
-        reference=data.reference,
+        reference=reference,
         transport_date=data.transport_date,
         description=data.description,
         category=data.category,
         amount_ht=data.amount_ht,
         customer_id=data.customer_id,
+        status=data.status,
+        needs_review=(
+            data.transport_date is None
+            or data.amount_ht is None
+            or data.customer_id is None
+            or data.category is None
+        ),
     )
 
     db.add(transport)
@@ -64,7 +78,7 @@ def create_transport(
         db.rollback()
         raise HTTPException(
             status_code=409,
-            detail="Transport reference already exists",
+            detail="Could not create transport",
         )
 
     return transport
@@ -73,6 +87,8 @@ def create_transport(
 @router.get("/", response_model=list[TransportRead])
 def get_transports(
     customer_id: int | None = None,
+    import_batch_id: int | None = None,
+    needs_review: bool | None = None,
     db: Session = Depends(get_db),
 ):
     query = db.query(Transport)
@@ -80,6 +96,16 @@ def get_transports(
     if customer_id is not None:
         query = query.filter(
             Transport.customer_id == customer_id
+        )
+
+    if import_batch_id is not None:
+        query = query.filter(
+            Transport.import_batch_id == import_batch_id
+        )
+
+    if needs_review is not None:
+        query = query.filter(
+            Transport.needs_review == needs_review
         )
 
     return query.order_by(Transport.id).all()
