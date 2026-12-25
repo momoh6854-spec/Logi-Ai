@@ -4,6 +4,12 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.database import get_db
 from app.models.models import Transport, Customer
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+
+from app.core.database import get_db
+from app.models.models import Transport, Customer
 from app.schemas.transport import TransportCreate, TransportRead
 
 router = APIRouter(prefix="/transports", tags=["Transports"])
@@ -29,13 +35,16 @@ def create_transport(
     ).first()
 
     if customer is None:
-    raise HTTPException(status_code=404, detail="Customer not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Customer not found",
+        )
 
-if not customer.is_active:
-    raise HTTPException(
-        status_code=400,
-        detail="Cannot create a transport for an inactive customer",
-    )
+    if not customer.is_active:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot create a transport for an inactive customer",
+        )
 
     transport = Transport(
         reference=data.reference,
@@ -69,7 +78,9 @@ def get_transports(
     query = db.query(Transport)
 
     if customer_id is not None:
-        query = query.filter(Transport.customer_id == customer_id)
+        query = query.filter(
+            Transport.customer_id == customer_id
+        )
 
     return query.order_by(Transport.id).all()
 
@@ -84,6 +95,9 @@ def get_transport(
     ).first()
 
     if transport is None:
-        raise HTTPException(status_code=404, detail="Transport not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Transport not found",
+        )
 
     return transport

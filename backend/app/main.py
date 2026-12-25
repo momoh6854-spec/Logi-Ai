@@ -4,6 +4,7 @@ from app.core.database import engine, Base
 from app.models import models
 from app.customers.routes import router as customers_router
 from app.transport_routes import router as transports_router
+from app.imports.routes import router as imports_router
 
 Base.metadata.create_all(bind=engine)
 
@@ -15,6 +16,7 @@ app = FastAPI(
 
 app.include_router(customers_router)
 app.include_router(transports_router)
+app.include_router(imports_router)
 
 
 @app.get("/")
