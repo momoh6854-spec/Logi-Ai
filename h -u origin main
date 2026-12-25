@@ -1,0 +1,29 @@
+[33m2095079[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m Update dependencies and ignore temporary files
+[33m435e3de[m Add React frontend application
+[33m6283741[m Integrate backend API modules
+[33m22d4b5f[m Add monthly PDF and Excel reporting
+[33m6856956[m Add transport validation workflow
+[33m08e9681[m Add customer group management
+[33m512c3ac[m Add financial calculations
+[33m6ab8401[m Add transport import persistence
+[33mc087412[m Add database migration scripts
+[33m81da29f[m Add customer matching functionality
+[33m11a7ffb[m Add customer and transport schemas
+[33m184ada0[m Update database models
+[33m21f34bd[m Improve transport classification engine
+[33maeab59a[m[33m ([m[1;31morigin/main[m[33m)[m Connect automatic classification to Dashdoc imports
+[33m43e87cf[m Add automatic transport classification
+[33m7649982[m Complete Dashdoc import and classification preview
+[33m692d941[m Add Dashdoc file import and extraction
+[33mfba2b43[m Complete transport management API
+[33m6ca1c13[m Add transport management API
+[33mdbc84a0[m adding the customr file to the list
+[33m6d4b72f[m adidng the changes for the main.py
+[33m7bbcc8a[m Improve customer management API
+[33m4598929[m init database tables on startup
+[33m08478ef[m adding modif for the project
+[33mbef2808[m adding he new changes for the backnd
+[33mffd724a[m Build initial FastAPI application
+[33md6535f8[m adding the new file docs to the project
+[33m470b5c4[m feat: adding the backened for the project
+[33mbd24bf0[m initsail the commits for the proejct logiciel
