@@ -17,3 +17,16 @@ storage/invoices/
 # System files
 .DS_Store
 Thumbs.db
+
+# Temporary backend files
+backend.log
+backend.pid
+backend/app/main.py.backup
+
+# Generated reports
+*.pdf
+*.xlsx
+
+# Local storage and temporary files
+storage/
+*~

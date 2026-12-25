@@ -26,6 +26,7 @@ python-dateutil==4.0.0
 python-dotenv==1.2.4
 python-multipart==0.0.37
 PyYAML==6.0.5
+reportlab==5.2.0
 SQLAlchemy==2.1.10
 starlette==1.11.2
 typing-inspection==0.4.5
