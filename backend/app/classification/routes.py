@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from app.classification.mapping import detect_columns
 from app.classification.validation import validate_transport_row
 from app.classification.classifier import classify_transport, CATEGORIES
+from app.classification.import_classifier import classify_imported_table
 from app.imports.service import parse_import_file
 
 
@@ -180,4 +181,63 @@ def classify_transports(data: ClassificationBatchRequest):
         ),
         "allowed_categories": sorted(CATEGORIES),
         "results": results,
+    }
+
+
+@router.post("/classify-import/{import_id}")
+def classify_uploaded_import(import_id: str):
+
+    try:
+        UUID(import_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid import ID",
+        )
+
+    file_path = None
+    extension = None
+
+    for allowed_extension in ALLOWED_EXTENSIONS:
+        candidate = IMPORT_DIR / f"{import_id}{allowed_extension}"
+
+        if candidate.is_file():
+            file_path = candidate
+            extension = allowed_extension
+            break
+
+    if file_path is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Imported file not found",
+        )
+
+    try:
+        extracted = parse_import_file(file_path, extension)
+    except Exception:
+        raise HTTPException(
+            status_code=422,
+            detail="Could not read the imported file",
+        )
+
+    table_results = [
+        classify_imported_table(table)
+        for table in extracted.get("tables", [])
+    ]
+
+    return {
+        "import_id": import_id,
+        "status": "classification_completed",
+        "total_tables": len(table_results),
+        "total_transports": sum(
+            table["total_rows"] for table in table_results
+        ),
+        "classified": sum(
+            table["classified"] for table in table_results
+        ),
+        "requiring_review": sum(
+            table["requiring_review"] for table in table_results
+        ),
+        "tables": table_results,
+        "original_file_preserved": True,
     }
