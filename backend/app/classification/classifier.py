@@ -6,115 +6,188 @@ CATEGORIES = {
     "TOURNEE",
     "EXPRESS",
     "HORS_TOURNEE",
-    "OTHER",
 }
 
-# Initial rules only. Adapt these keywords to your actual business rules.
-CLASSIFICATION_RULES = {
-    "HORS_TOURNEE": [
-        "hors tournee",
-        "hors-tournee",
-        "outside regular route",
+CATEGORY_ALIASES = {
+    "TOURNEE": "TOURNEE",
+    "TOURNEES": "TOURNEE",
+    "TOURNEE REGULIERE": "TOURNEE",
+    "EXPRESS": "EXPRESS",
+    "HORS TOURNEE": "HORS_TOURNEE",
+    "HORS_TOURNEE": "HORS_TOURNEE",
+    "HORS-TOURNEE": "HORS_TOURNEE",
+}
+
+
+# These are deliberately conservative.
+# Add only terms that your business rules confirm.
+DEFAULT_KEYWORDS = {
+    "TOURNEE": [
+        "categorie tournee",
+        "type tournee",
+        "transport tournee",
     ],
     "EXPRESS": [
-        "express",
-        "urgent",
-        "urgence",
+        "categorie express",
+        "type express",
+        "transport express",
     ],
-    "TOURNEE": [
-        "tournee",
-        "regular route",
-        "scheduled route",
-    ],
-    "OTHER": [
-        "other",
-        "autre",
+    "HORS_TOURNEE": [
+        "categorie hors tournee",
+        "type hors tournee",
+        "transport hors tournee",
     ],
 }
 
 
-def normalize_text(value: str | None) -> str:
-    if not value:
+def normalize_text(value):
+    if value is None:
         return ""
 
-    value = unicodedata.normalize("NFKD", str(value).lower())
+    value = str(value).strip().upper()
+
+    value = unicodedata.normalize("NFKD", value)
     value = "".join(
         char for char in value
         if not unicodedata.combining(char)
     )
 
-    value = re.sub(r"[^a-z0-9]+", " ", value)
+    value = re.sub(r"[_\-]+", " ", value)
+    value = re.sub(r"\s+", " ", value)
 
-    return " ".join(value.split())
+    return value.strip()
+
+
+def normalize_category(value):
+    normalized = normalize_text(value)
+
+    return CATEGORY_ALIASES.get(normalized)
 
 
 def classify_transport(
-    source_category: str | None = None,
-    description: str | None = None,
-    manual_category: str | None = None,
-) -> dict:
+    description=None,
+    manual_category=None,
+    **kwargs,
+):
+    """
+    Classify one transport.
 
-    if manual_category:
-        category = manual_category.strip().upper()
+    A manual category takes priority.
+    Otherwise, only explicit category labels and configured
+    business keywords are accepted.
+    Ambiguous or unknown cases require human review.
+    """
 
-        if category not in CATEGORIES:
+    # Support callers that provide a dictionary.
+    if isinstance(description, dict):
+        data = description
+
+        manual_category = (
+            manual_category
+            or data.get("manual_category")
+            or data.get("category")
+        )
+
+        description = " ".join(
+            str(data.get(field) or "")
+            for field in (
+                "description",
+                "libelles",
+                "labels",
+                "transport_type",
+                "category_label",
+            )
+        )
+
+    # Also accept text passed through common keyword arguments.
+    if description is None:
+        description = (
+            kwargs.get("text")
+            or kwargs.get("label")
+            or kwargs.get("libelles")
+            or kwargs.get("description")
+        )
+
+    # Manual classification has priority.
+    if manual_category is not None:
+        selected = normalize_category(manual_category)
+
+        if selected is None:
             return {
-                "category": "UNCLASSIFIED",
-                "status": "invalid_manual_category",
+                "category": None,
                 "needs_review": True,
-                "reason": "Manual category is not supported",
+                "reason": "Invalid manual category.",
+                "matched_keyword": None,
+                "source": "manual",
             }
 
         return {
-            "category": category,
-            "status": "manually_classified",
+            "category": selected,
             "needs_review": False,
-            "reason": "Category set manually",
+            "reason": "Manually classified.",
+            "matched_keyword": None,
+            "source": "manual",
         }
 
-    source_text = normalize_text(source_category)
-    description_text = normalize_text(description)
+    text = normalize_text(description)
+
+    if not text:
+        return {
+            "category": None,
+            "needs_review": True,
+            "reason": "No classification information available.",
+            "matched_keyword": None,
+            "source": "none",
+        }
+
+    # First check whether the whole description is a category label.
+    direct_category = normalize_category(text)
+
+    if direct_category:
+        return {
+            "category": direct_category,
+            "needs_review": False,
+            "reason": "Explicit category label detected.",
+            "matched_keyword": text,
+            "source": "automatic",
+        }
 
     matches = []
 
-    for category, keywords in CLASSIFICATION_RULES.items():
+    for category, keywords in DEFAULT_KEYWORDS.items():
         for keyword in keywords:
             normalized_keyword = normalize_text(keyword)
 
-            if (
-                normalized_keyword in source_text
-                or normalized_keyword in description_text
-            ):
-                matches.append(category)
-                break
+            if normalized_keyword in text:
+                matches.append((category, normalized_keyword))
 
-    if "HORS_TOURNEE" in matches:
-        matches = [
-            category for category in matches
-            if category != "TOURNEE"
-        ]
+    matched_categories = {item[0] for item in matches}
 
-    matches = list(dict.fromkeys(matches))
+    if len(matched_categories) == 1:
+        category = next(iter(matched_categories))
+        keyword = matches[0][1]
 
-    if len(matches) == 1:
         return {
-            "category": matches[0],
-            "status": "automatically_classified",
+            "category": category,
             "needs_review": False,
-            "reason": "One classification rule matched",
+            "reason": "Configured classification keyword detected.",
+            "matched_keyword": keyword,
+            "source": "automatic",
         }
 
-    if len(matches) > 1:
+    if len(matched_categories) > 1:
         return {
-            "category": "UNCLASSIFIED",
-            "status": "ambiguous",
+            "category": None,
             "needs_review": True,
-            "reason": "Several classification rules matched",
+            "reason": "Conflicting classification keywords detected.",
+            "matched_keyword": None,
+            "source": "automatic",
         }
 
     return {
-        "category": "UNCLASSIFIED",
-        "status": "unclassified",
+        "category": None,
         "needs_review": True,
-        "reason": "No classification rule matched",
+        "reason": "No reliable classification rule matched.",
+        "matched_keyword": None,
+        "source": "none",
     }
