@@ -15,3 +15,5 @@ class CustomerRead(BaseModel):
     code: str | None
     email: str | None
     is_active: bool
+    group_id: int | None = None
+
