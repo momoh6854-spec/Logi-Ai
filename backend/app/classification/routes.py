@@ -6,7 +6,9 @@ from pydantic import BaseModel
 
 from app.classification.mapping import detect_columns
 from app.classification.validation import validate_transport_row
+from app.classification.classifier import classify_transport, CATEGORIES
 from app.imports.service import parse_import_file
+
 
 router = APIRouter(
     prefix="/classification",
@@ -22,8 +24,20 @@ class MappingRequest(BaseModel):
     rows: list[dict]
 
 
+class TransportClassificationRequest(BaseModel):
+    reference: str
+    source_category: str | None = None
+    description: str | None = None
+    manual_category: str | None = None
+
+
+class ClassificationBatchRequest(BaseModel):
+    transports: list[TransportClassificationRequest]
+
+
 @router.post("/preview")
 def preview_import(data: MappingRequest):
+
     if not data.columns:
         raise HTTPException(
             status_code=400,
@@ -45,14 +59,19 @@ def preview_import(data: MappingRequest):
     return {
         "detected_mapping": mapping,
         "total_rows": len(data.rows),
-        "valid_rows": sum(1 for result in results if result["valid"]),
-        "invalid_rows": sum(1 for result in results if not result["valid"]),
+        "valid_rows": sum(
+            1 for result in results if result["valid"]
+        ),
+        "invalid_rows": sum(
+            1 for result in results if not result["valid"]
+        ),
         "validation_results": results,
     }
 
 
 @router.post("/import-preview/{import_id}")
 def preview_uploaded_import(import_id: str):
+
     try:
         UUID(import_id)
     except ValueError:
@@ -93,7 +112,6 @@ def preview_uploaded_import(import_id: str):
         rows = table.get("rows", [])
 
         mapping = detect_columns(columns)
-
         results = []
 
         for index, row in enumerate(rows):
@@ -110,8 +128,12 @@ def preview_uploaded_import(import_id: str):
             "columns": columns,
             "detected_mapping": mapping,
             "total_rows": len(rows),
-            "valid_rows": sum(1 for result in results if result["valid"]),
-            "invalid_rows": sum(1 for result in results if not result["valid"]),
+            "valid_rows": sum(
+                1 for result in results if result["valid"]
+            ),
+            "invalid_rows": sum(
+                1 for result in results if not result["valid"]
+            ),
             "validation_results": results,
             "preview_rows": rows[:10],
         })
@@ -126,4 +148,36 @@ def preview_uploaded_import(import_id: str):
         ),
         "saved_original": True,
         "database_imported": False,
+    }
+
+
+@router.post("/classify")
+def classify_transports(data: ClassificationBatchRequest):
+
+    results = []
+
+    for transport in data.transports:
+        classification = classify_transport(
+            source_category=transport.source_category,
+            description=transport.description,
+            manual_category=transport.manual_category,
+        )
+
+        results.append({
+            "reference": transport.reference,
+            **classification,
+        })
+
+    return {
+        "total_transports": len(results),
+        "classified": sum(
+            1 for item in results
+            if not item["needs_review"]
+        ),
+        "requiring_review": sum(
+            1 for item in results
+            if item["needs_review"]
+        ),
+        "allowed_categories": sorted(CATEGORIES),
+        "results": results,
     }
