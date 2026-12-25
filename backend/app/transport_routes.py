@@ -29,7 +29,13 @@ def create_transport(
     ).first()
 
     if customer is None:
-        raise HTTPException(status_code=404, detail="Customer not found")
+    raise HTTPException(status_code=404, detail="Customer not found")
+
+if not customer.is_active:
+    raise HTTPException(
+        status_code=400,
+        detail="Cannot create a transport for an inactive customer",
+    )
 
     transport = Transport(
         reference=data.reference,
