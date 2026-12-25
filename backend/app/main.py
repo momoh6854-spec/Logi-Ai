@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from app.core.database import engine, Base
 from app.models import models
+from app.customers.routes import router as customers_router
 
 Base.metadata.create_all(bind=engine)
 
@@ -10,6 +11,8 @@ app = FastAPI(
     description="Transport management and financial analysis system",
     version="0.1.0",
 )
+
+app.include_router(customers_router)
 
 
 @app.get("/")
